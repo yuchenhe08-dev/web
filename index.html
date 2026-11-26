@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
+<title>Minecraft 26.3 · P2P 联机（服务器零安装）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{overflow:hidden;background:#111;color:#fff;font-family:system-ui,sans-serif}
+#canvas{display:block;width:100vw;height:100vh}
+#hud{position:absolute;inset:0;user-select:none}
+#crosshair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:24px;height:24px}
+#crosshair::before,#crosshair::after{content:"";position:absolute;background:#0f0;width:2px;height:100%;left:50%;transform:translateX(-50%)}
+#crosshair::after{width:100%;height:2px;top:50%;transform:translateY(-50%)}
+#hotbar{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;background:rgba(0,0,0,.45);padding:4px;border-radius:6px}
+.slot{width:44px;height:44px;border:1px solid rgba(255,255,255,.35);margin:1px;border-radius:3px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:#fff;text-shadow:1px 1px 2px #000;position:relative;overflow:hidden}
+.slot.selected{outline:2px solid #ffd700;transform:scale(1.08)}
+.slot .num{font-size:10px;position:absolute;right:2px;bottom:2px}
+#inv{position:absolute;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;padding:16px}
+#invbox{background:#2b2b2b;border-radius:10px;padding:14px;max-width:460px;width:100%}
+#inv h3{text-align:center;margin-bottom:10px;font-size:16px}
+#grid{display:grid;grid-template-columns:repeat(9,44px);gap:3px;margin-bottom:10px;justify-content:center}
+#craftarea{display:flex;gap:12px;justify-content:center;align-items:center;margin:10px 0}
+#craftgrid{display:grid;grid-template-columns:repeat(3,38px);gap:2px}
+#craftresult{width:46px;height:46px;border:1px solid #ffd700;border-radius:4px}
+#craftlist{max-height:150px;overflow-y:auto;padding:6px;background:#222;border-radius:6px;margin-top:8px}
+.recipeitem{padding:4px 6px;font-size:13px;cursor:pointer;border-radius:3px;margin:2px 0}
+.recipeitem:hover{background:#383838}
+.recipeitem.disabled{color:#777;cursor:not-allowed}
+#closeinv{display:block;margin:8px auto 0;padding:6px 14px;border:0;border-radius:4px;background:#444;color:#fff;cursor:pointer}
+#touch{position:absolute;bottom:0;left:0;right:0;height:170px;display:none}
+#touch .joy{position:absolute;width:116px;height:116px;border-radius:50%;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.25)}
+#joyleft{left:16px;bottom:16px}
+#joyright{right:16px;bottom:16px}
+#digbtn{position:absolute;right:34px;top:34px;width:74px;height:74px;border-radius:50%;background:rgba(255,80,80,.25);border:2px solid rgba(255,120,120,.45)}
+#placebtn{position:absolute;right:126px;top:34px;width:64px;height:64px;border-radius:50%;background:rgba(80,255,120,.22);border:2px solid rgba(140,255,160,.4)}
+#invbtn{position:absolute;left:16px;top:16px;padding:8px 12px;border-radius:6px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:13px}
+#message{position:absolute;top:24%;left:50%;transform: translateX(-50%);background:rgba(0,0,0,.65);padding:8px 14px;border-radius:6px;font-size:14px;opacity:0;transition:opacity .4s}
+#progress{position:absolute;top:50%;left:50%;transform: translate(-50%,-50%);margin-top:34px;width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.3);overflow:hidden;display:none}
+#progress > div{background:#ffd700;height:100%;width:0%}
+#chatbox{position:absolute;left:12px;bottom:180px;width:min(320px,80vw);font-size:13px}
+#chatbox > div{background:rgba(0,0,0,.55);padding:4px 7px;margin:2px 0;border-radius:4px}
+#chatinput{position:absolute;left:12px;bottom:140px;width:min(320px,80vw);padding:6px;border-radius:5px;color:#000}
+#lobby{position:absolute;inset:0;background:#1b1b2b;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+#lobby h2{margin-bottom:12px}
+#roomname{padding:8px 12px;font-size:16px;width:260px;margin-bottom:10px}
+#joinbtn{padding:8px 18px;font-size:16px;border-radius:6px;border:0;background:#3b82f6;color:#fff;cursor:pointer}
+#status{margin-top:10px;font-size:14px;color:#ccc}
+</style>
+</head>
+<body>
+<div id="lobby">
+  <h2>Minecraft 26.3 · P2P 联机</h2>
+  <input id="roomname" placeholder="输入房间名，比如 mypvp123" value="mypvp123"/>
+  <br/>
+  <button id="joinbtn">创建 / 加入房间</button>
+  <div id="status">正在准备联机...</div>
+</div>
+
+<canvas id="canvas"></canvas>
+<div id="hud" style="display:none">
+  <div id="crosshair"></div>
+  <div id="message"></div>
+  <div id="progress"><div></div></div>
+  <div id="hotbar"></div>
+  <button id="invbtn">背包</button>
+  <div id="chatbox"></div>
+  <input id="chatinput" placeholder="聊天，回车发送" type="text">
+  <div id="inv">
+    <div id="invbox">
+      <h3>背包与合成</h3>
+      <div id="grid"></div>
+      <div id="craftarea">
+        <div id="craftgrid"></div>
+        <div style="font-size:22px">→</div>
+        <div class="slot" id="craftresult"></div>
+      </div>
+      <div id="craftlist"></div>
+      <button id="closeinv">关闭背包</button>
+    </div>
+  </div>
+  <div id="touch">
+    <div class="joy" id="joyleft"></div>
+    <div class="joy" id="joyright"></div>
+    <div id="digbtn"></div>
+    <div id="placebtn"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/trystero@0.18.0/dist/trystero.umd.js"></script>
+<script>
+(()=>{
+const canvas = document.getElementById('canvas');
+const gl = canvas.getContext('webgl2');
+if(!gl) throw new Error('需要 WebGL2');
+
+const BLOCK = {
+  AIR:0, GRASS:1, DIRT:2, STONE:3, LOG:4, PLANKS:5, SAND:6, COAL:7,
+  WORKBENCH:8, PICKAXE:100, STICK:101, TORCH:102, SWORD:103
+};
+
+const BLOCK_DATA = {
+  [BLOCK.AIR]:{name:"空气",hardness:0,drop:0,minTool:0},
+  [BLOCK.GRASS]:{name:"草方块",hardness:0.5,drop:BLOCK.DIRT,minTool:0},
+  [BLOCK.DIRT]:{name:"泥土",hardness:0.5,drop:BLOCK.DIRT,minTool:0},
+  [BLOCK.STONE]:{name:"石头",hardness:1.3,drop:BLOCK.STONE,minTool:BLOCK.PICKAXE},
+  [BLOCK.LOG]:{name:"原木",hardness:1.0,drop:BLOCK.LOG,minTool:0},
+  [BLOCK.PLANKS]:{name:"木板",hardness:0.8,drop:BLOCK.PLANKS,minTool:0},
+  [BLOCK.SAND]:{name:"沙子",hardness:0.4,drop:BLOCK.SAND,minTool:0},
+  [BLOCK.COAL]:{name:"煤矿石",hardness:1.4,drop:BLOCK.COAL,minTool:BLOCK.PICKAXE},
+  [BLOCK.WORKBENCH]:{name:"工作台",hardness:1.0,drop:BLOCK.WORKBENCH,minTool:0},
+  [BLOCK.TORCH]:{name:"火把",hardness:0.1,drop:BLOCK.TORCH,minTool:0}
+};
+
+const RECIPES = [
+  {out:[BLOCK.PLANKS,4], in:[[BLOCK.LOG,1]]},
+  {out:[BLOCK.STICK,4], in:[[BLOCK.PLANKS,2]]},
+  {out:[BLOCK.WORKBENCH,1], in:[[BLOCK.PLANKS,4]]},
+  {out:[BLOCK.PICKAXE,1], in:[[BLOCK.PLANKS,3],[BLOCK.STICK,2]]},
+  {out:[BLOCK.TORCH,4], in:[[BLOCK.STICK,1],[BLOCK.COAL,1]]},
+  {out:[BLOCK.SWORD,1], in:[[BLOCK.PLANKS,2],[BLOCK.STICK,1]]}
+];
+
+const WORLD_SIZE = 32;
+let world = new Array(WORLD_SIZE*WORLD_SIZE*WORLD_SIZE).fill(BLOCK.AIR);
+let drops = [];
+let inventory = [];
+const MAX_INV = 36;
+const MAX_HOTBAR = 9;
+let selectedHotbar = 0;
+let inventoryOpen = false;
+
+let player = {x:16.5,y:10,z:16.5,yaw:0,pitch:0,velY:0,onGround:false};
+let remotePlayers = new Map();
+let digging = false;
+let digTime = 0;
+let digPos = null;
+let digMaxTime = 1;
+
+const isTouch = 'ontouchstart' in window;
+if(isTouch) document.getElementById('touch').style.display = 'block';
+
+const hudHotbar = document.getElementById('hotbar');
+const invEl = document.getElementById('inv');
+const gridEl = document.getElementById('grid');
+const craftListEl = document.getElementById('craftlist');
+const closeInvBtn = document.getElementById('closeinv');
+const invBtn = document.getElementById('invbtn');
+const progressEl = document.getElementById('progress');
+const progressInner = progressEl.firstElementChild;
+const messageEl = document.getElementById('message');
+const chatBoxEl = document.getElementById('chatbox');
+const chatInputEl = document.getElementById('chatinput');
+const lobbyEl = document.getElementById('lobby');
+const hudEl = document.getElementById('hud');
+const roomNameInput = document.getElementById('roomname');
+const joinBtn = document.getElementById('joinbtn');
+const statusEl = document.getElementById('status');
+
+let broadcastPos, broadcastBlock, broadcastDrop, broadcastChat;
+
+async function joinP2PRoom(roomName){
+  const { joinRoom } = trystero;
+  const room = joinRoom({appId:"mc263-p2p"}, roomName);
+  statusEl.textContent = "正在连接房间...";
+
+  broadcastPos = room.makeAction('pos');
+  broadcastBlock = room.makeAction('block');
+  broadcastDrop = room.makeAction('drop');
+  broadcastChat = room.makeAction('chat');
+
+  broadcastPos.on((data, peerId)=>{ remotePlayers.set(peerId, data); });
+  broadcastBlock.on((b)=>{ setBlock(b.x,b.y,b.z,b.id); refreshMeshSoon(); });
+  broadcastDrop.on((d)=>{ drops.push(d); });
+  broadcastChat.on((text, peerId)=>{ addChat(`[${peerId.slice(0,6)}] ${text}`); });
+
+  room.onPeerJoin(()=> statusEl.textContent = "有玩家加入！");
+  room.onPeerLeave((id)=>{ remotePlayers.delete(id); statusEl.textContent = "玩家离开"; });
+
+  statusEl.textContent = "连接成功！进入游戏。";
+  lobbyEl.style.display = 'none';
+  hudEl.style.display = 'block';
+  showMessage("房间已加入！");
+}
+
+joinBtn.onclick = ()=>{
+  const rn = roomNameInput.value.trim();
+  if(!rn) return;
+  joinP2PRoom(rn);
+};
+
+chatInputEl.onkeydown = (e)=>{
+  if(e.key === 'Enter'){
+    const text = chatInputEl.value.trim();
+    if(text && broadcastChat){
+      broadcastChat(text);
+      chatInputEl.value = '';
+    }
+  }
+};
+
+function addChat(t){
+  const div = document.createElement('div');
+  div.textContent = t;
+  chatBoxEl.appendChild(div);
+  while(chatBoxEl.children.length > 12) chatBoxEl.firstChild.remove();
+}
+
+function showMessage(t){
+  messageEl.textContent = t;
+  messageEl.style.opacity = '1';
+  clearTimeout(showMessage._t);
+  showMessage._t = setTimeout(()=>messageEl.style.opacity='0',1600);
+}
+
+function idx(x,y,z){
+  x = ((x % WORLD_SIZE)+WORLD_SIZE)%WORLD_SIZE;
+  y = ((y % WORLD_SIZE)+WORLD_SIZE)%WORLD_SIZE;
+  z = ((z % WORLD_SIZE)+WORLD_SIZE)%WORLD_SIZE;
+  return (y*WORLD_SIZE*WORLD_SIZE)+(z*WORLD_SIZE)+x;
+}
+function getBlock(x,y,z){ return world[idx(x,y,z)]; }
+function setBlock(x,y,z,b){ world[idx(x,y,z)] = b; }
+
+function genWorld(){
+  for(let x=0;x<WORLD_SIZE;x++)
+  for(let z=0;z<WORLD_SIZE;z++){
+    const h = Math.floor(Math.sin(x*0.35)*Math.cos(z*0.35)*2 + 8);
+    setBlock(x,h,z,BLOCK.GRASS);
+    for(let y=h-1;y>h-4;y--) setBlock(x,y,z,BLOCK.DIRT);
+    for(let y=h-4;y>0;y--) setBlock(x,y,z,BLOCK.STONE);
+    if(Math.random()<0.04){
+      for(let i=1;i<5;i++) setBlock(x,h+i,z,BLOCK.LOG);
+    }
+    if(Math.random()<0.08 && h>3) setBlock(x,h-2,z,BLOCK.COAL);
+  }
+}
+
+function addItem(id,count=1){
+  if(!id || id===BLOCK.AIR) return false;
+  let left = count;
+  for(let i=0;i<inventory.length && left>0;i++){
+    if(inventory[i] && inventory[i].id===id){
+      const take = Math.min(64-inventory[i].count,left);
+      inventory[i].count += take;
+      left -= take;
+    }
+  }
+  while(left>0 && inventory.length<MAX_INV){
+    inventory.push({id,count:Math.min(left,64)});
+    left -= Math.min(left,64);
+  }
+  refreshUI();
+  refreshCraftList();
+  return left===0;
+}
+
+function countItem(id){
+  return inventory.reduce((s,it)=>s + (it && it.id===id ? it.count : 0),0);
+}
+function removeItem(id,count){
+  let need = count;
+  for(let i=0;i<inventory.length && need>0;i++){
+    if(inventory[i] && inventory[i].id===id){
+      const take = Math.min(inventory[i].count,need);
+      inventory[i].count -= take;
+      need -= take;
+      if(inventory[i].count<=0) inventory[i] = null;
+    }
+  }
+  inventory = inventory.filter(Boolean);
+  refreshUI();
+  refreshCraftList();
+  return need===0;
+}
+function canCraft(r){ return r.in.every(([id,n])=>countItem(id)>=n); }
+function craft(r){
+  if(!canCraft(r)) return false;
+  for(const [id,n] of r.in) removeItem(id,n);
+  addItem(r.out[0],r.out[1]);
+  return true;
+}
+
+function spawnDrop(x,y,z,id){
+  if(!id || id===BLOCK.AIR) return;
+  const drop = {
+    x:x+0.5, y:y+0.5, z:z+0.5,
+    vx:(Math.random()-0.5)*0.2, vy:0.25, vz:(Math.random()-0.5)*0.2,
+    id
+  };
+  drops.push(drop);
+  if(broadcastDrop) broadcastDrop(drop);
+}
+
+function refreshUI(){
+  hudHotbar.innerHTML = '';
+  const hotbar = inventory.slice(0,MAX_HOTBAR);
+  hotbar.forEach((it,i)=>{
+    const el = document.createElement('div');
+    el.className = 'slot' + (i===selectedHotbar ? ' selected':'');
+    el.dataset.index = i;
+    const name = it ? BLOCK_DATA[it.id]?.name || '未知' : '';
+    el.innerHTML = `<div>${name.slice(0,4)}</div><div class="num">${it?.count||''}</div>`;
+    hudHotbar.appendChild(el);
+  });
+  gridEl.innerHTML = '';
+  inventory.forEach((it,i)=>{
+    const el = document.createElement('div');
+    el.className = 'slot';
+    el.dataset.index = i;
+    const name = it ? BLOCK_DATA[it.id]?.name || '未知' : '';
+    el.innerHTML = `<div>${name.slice(0,4)}</div><div class="num">${it?.count||''}</div>`;
+    gridEl.appendChild(el);
+  });
+}
+
+function refreshCraftList(){
+  craftListEl.innerHTML = '';
+  RECIPES.forEach(r=>{
+    const el = document.createElement('div');
+    el.className = 'recipeitem' + (canCraft(r) ? '' : 'disabled');
+    const inStr = r.in.map(([id,n])=>`${BLOCK_DATA[id]?.name||id} ×${n}`).join(' + ');
+    const outStr = `${BLOCK_DATA[r.out[0]]?.name||r.out[0]} ×${r.out[1]}`;
+    el.textContent = `${inStr} → ${outStr}`;
+    el.onclick = ()=>{
+      if(canCraft(r)) craft(r);
+      else showMessage("材料不够！");
+    };
+    craftListEl.appendChild(el);
+  });
+}
+
+function openInv(){ inventoryOpen = true; invEl.style.display = 'flex'; refreshUI(); refreshCraftList(); }
+function closeInv(){ inventoryOpen = false; invEl.style.display = 'none'; refreshUI(); }
+closeInvBtn.onclick = closeInv;
+invBtn.onclick = ()=> inventoryOpen ? closeInv() : openInv();
+
+gridEl.onclick = e=>{
+  if(!inventoryOpen) return;
+  const el = e.target.closest('.slot');
+  if(!el) return;
+  const idx = Number(el.dataset.index);
+  const it = inventory[idx];
+  if(!it) return;
+  spawnDrop(player.x,player.y,player.z,it.id);
+  removeItem(it.id,1);
+};
+
+function ray(maxDist=7){
+  const sinY = Math.sin(player.yaw), cosY = Math.cos(player.yaw);
+  const sinP = Math.sin(player.pitch), cosP = Math.cos(player.pitch);
+  let dx = -sinY*cosP, dy = sinP, dz = -cosY*cosP;
+  let x = player.x, y = player.y+1.6, z = player.z;
+  const step = 0.08;
+  for(let t=0;t<maxDist;t+=step){
+    const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
+    const b = getBlock(bx,by,bz);
+    if(b!==BLOCK.AIR) return {block:b,x:bx,y:by,z:bz};
+    x += dx*step; y += dy*step; z += dz*step;
+  }
+  return null;
+}
+
+function startDig(){
+  const hit = ray();
+  if(!hit || hit.block===BLOCK.AIR) return;
+  digPos = {x:hit.x,y:hit.y,z:hit.z};
+  digging = true;
+  digTime = 0;
+  const data = BLOCK_DATA[hit.block];
+  const hotbar = inventory.slice(0,MAX_HOTBAR);
+  const tool = hotbar[selectedHotbar];
+  const toolId = tool?.id||0;
+  const hardness = data?.hardness||1;
+  const needTool = data?.minTool||0;
+  digMaxTime = hardness * (needTool===0 || toolId===needTool ? 1 : 3.5);
+  if(needTool && toolId!==needTool){
+    showMessage("需要正确工具！");
+  }
+  progressEl.style.display = 'block';
+}
+
+function updateDig(dt){
+  if(!digging || !digPos) return;
+  digTime += dt;
+  const p = Math.min(100,(digTime/digMaxTime)*100);
+  progressInner.style.width = p + '%';
+  if(digTime >= digMaxTime){
+    const b = getBlock(digPos.x,digPos.y,digPos.z);
+    const data = BLOCK_DATA[b];
+    const hotbar = inventory.slice(0,MAX_HOTBAR);
+    const tool = hotbar[selectedHotbar];
+    const toolId = tool?.id||0;
+    if(data && data.drop && (data.minTool===0 || toolId===data.minTool)){
+      spawnDrop(digPos.x,digPos.y,digPos.z,data.drop);
+    }
+    setBlock(digPos.x,digPos.y,digPos.z,BLOCK.AIR);
+    if(broadcastBlock) broadcastBlock({x:digPos.x,y:digPos.y,z:digPos.z,id:BLOCK.AIR});
+    digging = false;
+    progressEl.style.display = 'none';
+    refreshUI();
+    refreshMeshSoon();
+  }
+}
+
+function placeBlock(){
+  const hit = ray();
+  if(!hit || hit.block===BLOCK.AIR) return;
+  const nx = hit.x + Math.sign(player.x-hit.x-0.5);
+  const ny = hit.y + Math.sign(player.y+1.6-hit.y-0.5);
+  const nz = hit.z + Math.sign(player.z-hit.z-0.5);
+  const hotbar = inventory.slice(0,MAX_HOTBAR);
+  const tool = hotbar[selectedHotbar];
+  if(!tool || tool.id===BLOCK.AIR) return;
+  if(getBlock(nx,ny,nz)!==BLOCK.AIR) return;
+  setBlock(nx,ny,nz,tool.id);
+  if(broadcastBlock) broadcastBlock({x:nx,y:ny,z:nz,id:tool.id});
+  removeItem(tool.id,1);
+  refreshMeshSoon();
+}
+
+function updateDrops(dt){
+  for(let i=drops.length-1;i>=0;i--){
+    const d = drops[i];
+    d.vy -= 0.035;
+    d.x += d.vx; d.y += d.vy; d.z += d.vz;
+    if(getBlock(Math.floor(d.x),Math.floor(d.y),Math.floor(d.z))!==BLOCK.AIR){
+      d.y += 0.05; d.vy *= -0.3;
+    }
+    const dx = d.x-player.x;
+    const dy = d.y-player.y-1.6;
+    const dz = d.z-player.z;
+    if(Math.sqrt(dx*dx+dy*dy+dz*dz)<1.4){
+      addItem(d.id,1);
+      drops.splice(i,1);
+    }
+  }
+}
+
+function collides(x,y,z){ return getBlock(Math.floor(x),Math.floor(y),Math.floor(z))!==BLOCK.AIR; }
+
+let joyLeft = {el:document.getElementById('joyleft'),active:false,x:0,y:0};
+let joyRight = {el:document.getElementById('joyright'),active:false,x:0,y:0};
+
+function setupJoy(j){
+  const el = j.el;
+  el.addEventListener('touchstart',e=>{
+    j.active=true;
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width/2;
+    const cy = r.top + r.height/2;
+    const t = e.changedTouches[0];
+    j.x = t.clientX - cx;
+    j.y = t.clientY - cy;
+    e.preventDefault();
+  });
+  el.addEventListener('touchmove',e=>{
+    if(!j.active) return;
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width/2;
+    const cy = r.top + r.height/2;
+    const t = e.changedTouches[0];
+    j.x = t.clientX - cx;
+    j.y = t.clientY - cy;
+    e.preventDefault();
+  });
+  el.addEventListener('touchend',()=>{ j.active=false; j.x=0; j.y=0; });
+  el.addEventListener('touchcancel',()=>{ j.active=false; j.x=0; j.y=0; });
+}
+setupJoy(joyLeft); setupJoy(joyRight);
+
+document.getElementById('digbtn').addEventListener('touchstart',e=>{ startDig(); e.preventDefault(); });
+document.getElementById('digbtn').addEventListener('touchend',e=>{ digging=false; progressEl.style.display='none'; e.preventDefault(); });
+document.getElementById('placebtn').addEventListener('touchstart',e=>{ placeBlock(); e.preventDefault(); });
+
+let posSendTimer = 0;
+function updatePhysics(dt){
+  player.velY -= 0.08;
+  if(player.velY < -4) player.velY = -4;
+  const newY = player.y + player.velY*dt;
+  if(!collides(player.x,newY,player.z)){
+    player.y = newY;
+    player.onGround = false;
+  }else{
+    if(player.velY < 0) player.onGround = true;
+    player.velY = 0;
+  }
+
+  const pressed = window.pressed || {};
+  let mx=0,mz=0;
+  if(pressed['w']){mx += -Math.sin(player.yaw); mz += -Math.cos(player.yaw)}
+  if(pressed['s']){mx += Math.sin(player.yaw); mz += Math.cos(player.yaw)}
+  if(pressed['a']){mx += -Math.cos(player.yaw); mz += Math.sin(player.yaw)}
+  if(pressed['d']){mx += Math.cos(player.yaw); mz += -Math.sin(player.yaw)}
+
+  if(isTouch && joyLeft.active){
+    const jx = joyLeft.x;
+    const jy = joyLeft.y;
+    if(jy < -30){mx += -Math.sin(player.yaw); mz += -Math.cos(player.yaw)}
+    if(jy > 30){mx += Math.sin(player.yaw); mz += Math.cos(player.yaw)}
+    if(jx < -30){mx += -Math.cos(player.yaw); mz += Math.sin(player.yaw)}
+    if(jx > 30){mx += Math.cos(player.yaw); mz += -Math.sin(player.yaw)}
+  }
+  if(isTouch && joyRight.active){
+    player.yaw += joyRight.x * 0.0025;
+    player.pitch += joyRight.y * 0.0025;
+    player.pitch = Math.max(-Math.PI/2+0.1, Math.min(Math.PI/2-0.1, player.pitch));
+  }
+
+  const speed = 3.2;
+  player.x += mx * speed * dt;
+  player.z += mz * speed * dt;
+
+  if(pressed[' '] && player.onGround){
+    player.velY = 6;
+    player.onGround = false;
+  }
+
+  posSendTimer += dt;
+  if(posSendTimer > 0.22 && broadcastPos){
+    posSendTimer = 0;
+    broadcastPos(player);
+  }
+}
+
+function resize(){ canvas.width = innerWidth; canvas.height = innerHeight; gl.viewport(0,0,canvas.width,canvas.height); }
+window.addEventListener('resize',resize); resize();
+
+const vs = `#version 300 es
+in vec3 pos; in vec3 col; uniform mat4 proj, view; out vec3 vcol;
+void main(){ gl_Position = proj * view * vec4(pos,1.0); vcol = col; }`;
+const fs = `#version 300 es
+precision highp float; in vec3 vcol; out vec4 frag; void main(){ frag = vec4(vcol,1.0); }`;
+
+function compile(src,type){
+  const s = gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s);
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog,compile(vs,gl.VERTEX_SHADER));
+gl.attachShader(prog,compile(fs,gl.FRAGMENT_SHADER));
+gl.linkProgram(prog); gl.useProgram(prog);
+
+function colorForBlock(b){
+  switch(b){
+    case BLOCK.GRASS: return [86,168,79];
+    case BLOCK.DIRT: return [138,90,43];
+    case BLOCK.STONE: return [143,143,143];
+    case BLOCK.LOG: return [120,80,50];
+    case BLOCK.PLANKS: return [180,140,90];
+    case BLOCK.SAND: return [222,210,154];
+    case BLOCK.COAL: return [60,60,60];
+    case BLOCK.WORKBENCH: return [160,120,80];
+    case BLOCK.TORCH: return [255,200,80];
+    default: return [100,100,100];
+  }
+}
+
+let mesh;
+let meshTimer = 0;
+let needRefreshMesh = false;
+function refreshMeshSoon(){ needRefreshMesh = true; }
+
+function buildMesh(){
+  const v = [], c = [];
+  for(let x=0;x<WORLD_SIZE;x++)
+  for(let y=0;y<WORLD_SIZE;y++)
+  for(let z=0;z<WORLD_SIZE;z++){
+    const b = getBlock(x,y,z);
+    if(!b) continue;
+    const [r,g,bb] = colorForBlock(b);
+    const addFace = (dx,dy,dz,face)=>{
+      if(getBlock(x+dx,y+dy,z+dz)!==BLOCK.AIR) return;
+      const fx = x, fy = y, fz = z;
+      if(face===0){ v.push(fx,fy,fz, fx+1,fy,fz, fx+1,fy+1,fz, fx,fy,fz, fx+1,fy+1,fz, fx,fy+1,fz); }
+      if(face===1){ v.push(fx,fy,fz+1, fx+1,fy,fz+1, fx+1,fy+1,fz+1, fx,fy,fz+1, fx+1,fy+1,fz+1, fx,fy+1,fz+1); }
+      if(face===2){ v.push(fx,fy,fz, fx,fy,fz+1, fx,fy+1,fz+1, fx,fy,fz, fx,fy+1,fz+1, fx,fy+1,fz); }
+      if(face===3){ v.push(fx+1,fy,fz, fx+1,fy,fz+1, fx+1,fy+1,fz+1, fx+1,fy,fz, fx+1,fy+1,fz+1, fx+1,fy+1,fz); }
+      if(face===4){ v.push(fx,fy+1,fz, fx+1,fy+1,fz, fx+1,fy+1,fz+1, fx,fy+1,fz, fx+1,fy+1,fz+1, fx,fy+1,fz+1); }
+      if(face===5){ v.push(fx,fy,fz, fx+1,fy,fz, fx+1,fy,fz+1, fx,fy,fz, fx+1,fy,fz+1, fx,fy,fz+1); }
+      for(let i=0;i<6;i++) c.push(r,g,bb);
+    };
+    addFace(-1,0,0,2); addFace(1,0,0,3);
+    addFace(0,1,0,4); addFace(0,-1,0,5);
+    addFace(0,0,-1,0); addFace(0,0,1,1);
+  }
+  for(const d of drops){
+    const [r,g,bb] = colorForBlock(d.id) || [255,255,255];
+    const s = 0.22;
+    const q = (x,y,z)=>{ v.push(d.x+s*x, d.y+s*y, d.z+s*z); c.push(r,g,bb); };
+    const cube = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,-1,-1],[1,1,-1],[-1,1,-1],
+                  [-1,-1,1],[1,-1,1],[1,1,1],[-1,-1,1],[1,1,1],[-1,1,1],
+                  [-1,-1,-1],[-1,-1,1],[-1,1,1],[-1,-1,-1],[-1,1,1],[-1,1,-1],
+                  [1,-1,-1],[1,-1,1],[1,1,1],[1,-1,-1],[1,1,1],[1,1,-1],
+                  [-1,1,-1],[1,1,-1],[1,1,1],[-1,1,-1],[1,1,1],[-1,1,1],
+                  [-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,-1],[1,-1,1],[-1,-1,1]];
+    cube.forEach(p=>q(p[0],p[1],p[2]));
+  }
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,vb); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+  const cb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,cb); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(c),gl.STATIC_DRAW);
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,vb); gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0); gl.enableVertexAttribArray(0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,cb); gl.vertexAttribPointer(1,3,gl.FLOAT,false,0,0); gl.enableVertexAttribArray(1);
+  return {vao,count:v.length/3};
+}
+
+function mat4Perspective(f,aspect,near,far){
+  const fov = 1/Math.tan(f/2);
+  return new Float32Array([
+    fov/aspect,0,0,0,
+    0,fov,0,0,
+    0,0,-(far+near)/(far-near),-1,
+    0,0,-2*far*near/(far-near),0
+  ]);
+}
+function mat4View(px,py,pz,yaw,pitch){
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  return new Float32Array([
+    -cy, sp*sy, -cp*sy, 0,
+    0, cp, sp, 0,
+    -sy, -sp*cy, cp*cy, 0,
+    px, py, pz, 1
+  ]);
+}
+
+canvas.addEventListener('click',()=>{ if(!isTouch && !inventoryOpen && hudEl.style.display!=='none') canvas.requestPointerLock(); });
+canvas.addEventListener('mousedown',e=>{
+  if(inventoryOpen || hudEl.style.display==='none') return;
+  if(e.button===0) startDig();
+  if(e.button===2) placeBlock();
+});
+canvas.addEventListener('mouseup',e=>{
+  if(e.button===0){ digging=false; progressEl.style.display='none'; }
+});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('mousemove',e=>{
+  if(!document.pointerLockElement || inventoryOpen || hudEl.style.display==='none') return;
+  player.yaw += e.movementX * 0.0022;
+  player.pitch += e.movementY * 0.0022;
+  player.pitch = Math.max(-Math.PI/2+0.1, Math.min(Math.PI/2-0.1, player.pitch));
+});
+
+window.pressed = {};
+window.addEventListener('keydown',e=>{
+  window.pressed[e.key.toLowerCase()] = true;
+  if(e.key.toLowerCase()==='e'){ inventoryOpen ? closeInv() : openInv(); }
+  if(e.key==='Escape'){ if(inventoryOpen) closeInv(); document.exitPointerLock(); }
+  if(e.key>='1' && e.key<='9'){ selectedHotbar = Number(e.key)-1; refreshUI(); }
+});
+window.addEventListener('keyup',e=> window.pressed[e.key.toLowerCase()] = false);
+
+genWorld();
+mesh = buildMesh();
+refreshUI();
+refreshCraftList();
+
+let last = performance.now();
+function loop(){
+  requestAnimationFrame(loop);
+  const now = performance.now();
+  const dt = (now-last)/1000;
+  last = now;
+
+  if(hudEl.style.display!=='none' && !inventoryOpen){
+    updatePhysics(dt);
+    updateDig(dt);
+    updateDrops(dt);
+  }
+
+  meshTimer += dt;
+  if(needRefreshMesh || meshTimer > 0.25){
+    meshTimer = 0;
+    mesh = buildMesh();
+    needRefreshMesh = false;
+  }
+
+  gl.clearColor(0.52,0.78,0.98,1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+
+  const proj = mat4Perspective(Math.PI/3, canvas.width/canvas.height, 0.1, 250);
+  const view = mat4View(-player.x, -(player.y+1.6), -player.z, player.yaw, player.pitch);
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog,'proj'),false,proj);
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog,'view'),false,view);
+  gl.bindVertexArray(mesh.vao);
+  gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+}
+loop();
+})();
+</script>
+</body>
+</html>
